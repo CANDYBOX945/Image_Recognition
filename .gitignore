@@ -1,0 +1,7 @@
+history.csv
+__pycache__/
+
+pip install flask
+python server.py
+
+http://127.0.0.1:5000/

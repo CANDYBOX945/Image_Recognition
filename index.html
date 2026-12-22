@@ -5,22 +5,46 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飲料辨識監控</title>
 <style>
-  :root { --bg:#14161a; --card:#1f2329; --text:#e8eaed; --muted:#9aa0a6; --ok:#3ddc84; --bad:#ff6b6b; }
+  :root { --bg:#14161a; --card:#1f2329; --line:#2a2f37; --text:#e8eaed; --muted:#9aa0a6;
+          --ok:#3ddc84; --bad:#ff6b6b; --accent:#6ea8fe;
+          --milk:#e0a458; --green:#4cc38a; --black:#e5605b; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, "Noto Sans TC", sans-serif; background:var(--bg); color:var(--text); }
-  header { padding:16px 20px; border-bottom:1px solid #2a2f37; }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); }
   h1 { margin:0; font-size:20px; }
+  h2 { margin:0 0 12px; font-size:16px; }
   main { max-width:1100px; margin:0 auto; padding:20px; display:grid; gap:20px; grid-template-columns: 1fr; }
-  .view { background:var(--card); border-radius:12px; padding:12px; }
+  .view, .panel { background:var(--card); border-radius:12px; padding:12px; }
   .view img { width:100%; border-radius:8px; display:block; background:#000; min-height:200px; }
   .bar { display:flex; justify-content:space-between; color:var(--muted); font-size:13px; margin-top:8px; }
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--bad); margin-right:6px; }
   .dot.on { background:var(--ok); }
   .cards { display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
-  .count { background:var(--card); border-radius:12px; padding:16px; text-align:center; }
+  .count { background:var(--card); border-radius:12px; padding:16px; text-align:center; border-top:4px solid var(--c); }
   .count .n { font-size:44px; font-weight:700; line-height:1.1; }
   .count .l { color:var(--muted); margin-top:4px; }
   #summary { background:var(--card); border-radius:12px; padding:14px 16px; font-size:16px; }
+  #stats { grid-column: 1 / -1; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin-bottom:12px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { background:transparent; color:var(--muted); border:0; padding:7px 13px; cursor:pointer; font:inherit; font-size:14px; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--accent); color:#0b1220; font-weight:600; }
+  select, .btn { background:#171a1f; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:14px; }
+  .btn { cursor:pointer; }
+  .btn:hover { border-color:var(--bad); color:var(--bad); }
+  label.k { color:var(--muted); font-size:13px; margin-right:6px; }
+  .chartbox { position:relative; height:320px; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:14px; }
+  .kpi { background:#171a1f; border-radius:10px; padding:10px 12px; }
+  .kpi .v { font-size:22px; font-weight:700; }
+  .kpi .t { color:var(--muted); font-size:12px; margin-top:2px; }
+  table { width:100%; border-collapse:collapse; margin-top:14px; font-size:14px; }
+  th, td { padding:8px 6px; text-align:right; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:500; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:7px; }
+  .note { color:var(--muted); font-size:12px; margin-top:10px; line-height:1.6; }
   @media (min-width: 900px) { main { grid-template-columns: 2fr 1fr; } .cards { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -37,17 +61,76 @@
   <section>
     <div id="summary">目前畫面:--</div>
     <div class="cards" style="margin-top:12px">
-      <div class="count"><div class="n" id="milk">0</div><div class="l">奶茶</div></div>
-      <div class="count"><div class="n" id="green">0</div><div class="l">綠茶</div></div>
-      <div class="count"><div class="n" id="black">0</div><div class="l">紅茶</div></div>
+      <div class="count" style="--c:var(--milk)"><div class="n" id="milk">0</div><div class="l">奶茶</div></div>
+      <div class="count" style="--c:var(--green)"><div class="n" id="green">0</div><div class="l">綠茶</div></div>
+      <div class="count" style="--c:var(--black)"><div class="n" id="black">0</div><div class="l">紅茶</div></div>
+    </div>
+  </section>
+
+  <section class="panel" id="stats">
+    <h2>統計圖表</h2>
+    <div class="controls">
+      <div class="seg" id="typeSeg">
+        <button data-type="pie" class="on">圓餅圖</button>
+        <button data-type="doughnut">環狀圖</button>
+        <button data-type="bar">長條圖</button>
+        <button data-type="line">趨勢折線</button>
+      </div>
+      <span id="metricWrap">
+        <label class="k" for="metric">指標</label>
+        <select id="metric">
+          <option value="totals">累計偵測次數(占比)</option>
+          <option value="avg">平均每張畫面的數量</option>
+          <option value="peak">單張畫面最高數量</option>
+          <option value="framesWith">出現該飲料的畫面數</option>
+        </select>
+      </span>
+      <span>
+        <label class="k" for="range">時間範圍</label>
+        <select id="range">
+          <option value="5">最近 5 分鐘</option>
+          <option value="60" selected>最近 1 小時</option>
+          <option value="360">最近 6 小時</option>
+          <option value="1440">最近 24 小時</option>
+          <option value="0">全部</option>
+        </select>
+      </span>
+      <button class="btn" id="reset">清空統計</button>
+    </div>
+
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="kFrames">0</div><div class="t">統計的畫面數</div></div>
+      <div class="kpi"><div class="v" id="kTop">--</div><div class="t">最常出現的飲料</div></div>
+      <div class="kpi"><div class="v" id="kPeak">0</div><div class="t">單張畫面最多同時幾杯</div></div>
+      <div class="kpi"><div class="v" id="kEmpty">0%</div><div class="t">空畫面比例(沒偵測到)</div></div>
+      <div class="kpi"><div class="v" id="kSpan">--</div><div class="t">資料涵蓋時間</div></div>
+    </div>
+
+    <table>
+      <thead><tr><th>飲料</th><th>累計次數</th><th>占比</th><th>平均/張</th><th>單張最高</th><th>出現畫面數</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="note">
+      「累計偵測次數」是把每一張畫面偵測到的數量加總。同一杯飲料一直放在鏡頭前,每張畫面都會再算一次,
+      所以它代表「出現的頻率」,不是「一共有幾杯」。要看實際杯數請看「單張畫面最高數量」。
     </div>
   </section>
 </main>
+
+<script src="/static/chart.umd.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   const img = $('frame');
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+  const KEYS = ['milkTea', 'greenTea', 'blackTea'];
+  const NAMES = { milkTea: '奶茶', greenTea: '綠茶', blackTea: '紅茶' };
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const COLORS = { milkTea: css('--milk'), greenTea: css('--green'), blackTea: css('--black') };
+
+  // ---------- 即時畫面 ----------
   function setOnline(on, text) {
     $('dot').className = 'dot' + (on ? ' on' : '');
     $('state').textContent = text;
@@ -91,8 +174,116 @@
     }
   }
 
+  // ---------- 統計圖表 ----------
+  Chart.defaults.color = '#9aa0a6';
+  Chart.defaults.borderColor = '#2a2f37';
+  Chart.defaults.font.family = 'system-ui, "Noto Sans TC", sans-serif';
+
+  let chartType = 'pie';
+  let chart = null;
+  let last = null;                      // 最近一次拿到的 /stats
+
+  const fmt = (v, d = 1) => Number.isInteger(v) ? String(v) : v.toFixed(d);
+  const timeLabel = t => new Date(t * 1000).toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
+
+  function spanText(s) {
+    if (!s.first) return '--';
+    const sec = Math.round(s.last - s.first);
+    if (sec < 60) return sec + ' 秒';
+    if (sec < 3600) return Math.round(sec / 60) + ' 分鐘';
+    return (sec / 3600).toFixed(1) + ' 小時';
+  }
+
+  function buildChart() {
+    if (chart) chart.destroy();
+    const metric = $('metric').value;
+    const isLine = chartType === 'line';
+    const isRound = chartType === 'pie' || chartType === 'doughnut';
+    $('metricWrap').style.display = isLine ? 'none' : '';
+
+    let data, options = { responsive: true, maintainAspectRatio: false, animation: { duration: 300 } };
+
+    if (isLine) {
+      data = { labels: [], datasets: KEYS.map(k => ({
+        label: NAMES[k], data: [], borderColor: COLORS[k], backgroundColor: COLORS[k] + '33',
+        tension: .3, pointRadius: 0, fill: true })) };
+      options.scales = { y: { beginAtZero: true, title: { display: true, text: '平均每張畫面的數量' } } };
+      options.interaction = { mode: 'index', intersect: false };
+      options.plugins = { tooltip: { callbacks: { label: c => `${c.dataset.label}:${fmt(c.parsed.y, 2)}` } } };
+    } else if (isRound) {
+      data = { labels: KEYS.map(k => NAMES[k]),
+               datasets: [{ data: [0, 0, 0], backgroundColor: KEYS.map(k => COLORS[k]), borderColor: '#1f2329', borderWidth: 2 }] };
+      options.plugins = { tooltip: { callbacks: { label: c => {
+        const sum = c.dataset.data.reduce((a, b) => a + b, 0);
+        return `${c.label}:${fmt(c.parsed, 2)}(${sum ? (c.parsed / sum * 100).toFixed(1) : 0}%)`; } } } };
+    } else {
+      data = { labels: KEYS.map(k => NAMES[k]),
+               datasets: [{ data: [0, 0, 0], backgroundColor: KEYS.map(k => COLORS[k]), borderRadius: 6 }] };
+      options.plugins = { legend: { display: false } };
+      options.scales = { y: { beginAtZero: true } };
+    }
+    chart = new Chart($('chart'), { type: chartType, data, options });
+    if (last) fillChart(true);
+  }
+
+  function fillChart(rebuilt) {
+    if (!chart || !last) return;
+    const metric = $('metric').value;
+    if (chartType === 'line') {
+      chart.data.labels = last.series.map(p => timeLabel(p.t));
+      chart.data.datasets.forEach((ds, i) => { ds.data = last.series.map(p => p[KEYS[i]]); });
+    } else {
+      chart.data.datasets[0].data = KEYS.map(k => last[metric][k]);
+    }
+    chart.update(rebuilt ? undefined : 'none');
+  }
+
+  function fillTable() {
+    const s = last;
+    $('kFrames').textContent = s.frames;
+    $('kPeak').textContent = s.peakTotal;
+    $('kEmpty').textContent = s.frames ? s.emptyPct.toFixed(0) + '%' : '--';
+    $('kSpan').textContent = spanText(s);
+    const grand = KEYS.reduce((a, k) => a + s.totals[k], 0);
+    $('kTop').textContent = grand ? NAMES[KEYS.reduce((a, b) => s.totals[a] >= s.totals[b] ? a : b)] : '--';
+    $('tbody').innerHTML = KEYS.map(k => `
+      <tr><td><span class="sw" style="background:${COLORS[k]}"></span>${NAMES[k]}</td>
+      <td>${s.totals[k]}</td><td>${s.share[k].toFixed(1)}%</td>
+      <td>${s.avg[k].toFixed(2)}</td><td>${s.peak[k]}</td><td>${s.framesWith[k]}</td></tr>`).join('');
+  }
+
+  async function pollStats() {
+    while (true) {
+      try {
+        last = await (await fetch('/stats?minutes=' + $('range').value, { cache: 'no-store' })).json();
+        fillChart(); fillTable();
+      } catch (e) { /* server 暫時連不上就下一輪再試 */ }
+      await sleep(2000);
+    }
+  }
+
+  document.querySelectorAll('#typeSeg button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#typeSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    chartType = b.dataset.type;
+    buildChart();
+  });
+  $('metric').onchange = () => fillChart();
+  $('range').onchange = async () => {
+    last = await (await fetch('/stats?minutes=' + $('range').value, { cache: 'no-store' })).json();
+    fillChart(); fillTable();
+  };
+  $('reset').onclick = async () => {
+    if (!confirm('確定要清空所有統計資料嗎?(無法復原)')) return;
+    await fetch('/reset', { method: 'POST' });
+    last = await (await fetch('/stats?minutes=' + $('range').value, { cache: 'no-store' })).json();
+    fillChart(); fillTable();
+  };
+
+  buildChart();
   pollStatus();
   pollFrame();
+  pollStats();
 </script>
 </body>
 </html>
